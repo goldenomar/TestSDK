@@ -1,0 +1,4 @@
+# CocoaPods Configuration
+# This file helps skip slow repository updates during pod install
+# Use 'pod install' (fast, skips repo update) or 'pod install --repo-update' (slow, updates repos)
+

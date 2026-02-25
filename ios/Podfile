@@ -5,6 +5,9 @@ require Pod::Executable.execute_command('node', ['-p',
     {paths: [process.argv[1]]},
   )', __dir__]).strip
 
+# Use CDN source for faster pod installs
+source 'https://cdn.cocoapods.org/'
+
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
@@ -22,6 +25,10 @@ target 'Test' do
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
+  
+  # NitroModules is required by react-native-mmkv
+  # Let autolinking handle it, but ensure it's available
+  pod 'NitroModules', :path => '../node_modules/react-native-nitro-modules'
 
   post_install do |installer|
     react_native_post_install(
@@ -30,5 +37,31 @@ target 'Test' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+    
+    # Ensure NitroModules has proper C++20 configuration and header search paths
+    installer.pods_project.targets.each do |target|
+      if target.name == 'NitroModules'
+        target.build_configurations.each do |config|
+          config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++20'
+          config.build_settings['SWIFT_OBJC_INTEROP_MODE'] = 'objcxx'
+          config.build_settings['DEFINES_MODULE'] = 'YES'
+          
+          # Add header search paths for React Native JSI and dependencies
+          header_search_paths = Array(config.build_settings['HEADER_SEARCH_PATHS'] || ['$(inherited)'])
+          header_search_paths << '${PODS_ROOT}/Headers/Public/React-jsi'
+          header_search_paths << '${PODS_ROOT}/React-jsi'
+          header_search_paths << '${PODS_ROOT}/React-jsi/React-jsi'
+          header_search_paths << '${PODS_ROOT}/ReactCommon/jsi'
+          config.build_settings['HEADER_SEARCH_PATHS'] = header_search_paths.uniq
+          
+          # Ensure C++ flags are set correctly
+          other_cplusplusflags = Array(config.build_settings['OTHER_CPLUSPLUSFLAGS'] || ['$(inherited)'])
+          other_cplusplusflags << '-DFOLLY_NO_CONFIG'
+          other_cplusplusflags << '-DFOLLY_MOBILE=1'
+          other_cplusplusflags << '-DFOLLY_USE_LIBCPP=1'
+          config.build_settings['OTHER_CPLUSPLUSFLAGS'] = other_cplusplusflags.uniq
+        end
+      end
+    end
   end
 end
